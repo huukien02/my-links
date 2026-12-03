@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Links</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <meta name="theme-color" content="#0d6efd">
+  <script>
+    // Áp theme trước khi render để tránh nháy trắng
+    (function () {
+      var t = localStorage.getItem('theme') ||
+        (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-bs-theme', t);
+    })();
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <style>
+    body { font-size: 15.5px; }
+    .wrap { max-width: 1040px; }
+    .min-w-0 { min-width: 0; }
+    .btn-icon { border: 0; background: none; color: var(--bs-secondary-color); padding: .15rem .4rem; }
+    .btn-icon:hover { color: var(--bs-body-color); }
+
+    /* Bố cục 2 cột: cây thư mục | danh sách */
+    .layout { display: flex; gap: 1.5rem; align-items: flex-start; }
+    .sidebar { width: 250px; flex: none; position: sticky; top: 1rem;
+               max-height: calc(100vh - 2rem); overflow: auto; }
+    .content { flex: 1; min-width: 0; }
+    @media (max-width: 767px) {
+      .layout { flex-direction: column; gap: 1rem; }
+      .sidebar { width: 100%; position: static; max-height: 38vh;
+                 border-bottom: 1px solid var(--bs-border-color-translucent); padding-bottom: .5rem; }
+    }
+
+    /* Cây thư mục kiểu VS Code */
+    .tree-head { font-size: .72rem; font-weight: 600; letter-spacing: .06em;
+                 color: var(--bs-secondary-color); text-transform: uppercase; }
+    .node { display: flex; align-items: center; gap: .3rem; padding: .22rem .4rem;
+            border-radius: 5px; cursor: pointer; user-select: none; font-size: .9rem; }
+    .node:hover { background: var(--bs-tertiary-bg); }
+    .node.active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+    .node.drop { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
+    .node.dragging { opacity: .4; }
+    .node .chev { width: 14px; flex: none; font-size: .7rem; text-align: center; }
+    .node .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .node .count { font-size: .75rem; opacity: .5; }
+    .node .tools { display: none; }
+    .node .tools .btn-icon { padding: 0 .2rem; font-size: .8rem; }
+    .node:hover .tools, .node.active .tools { display: flex; }
+    .node:hover .count, .node.active .count { display: none; }
+
+    /* Danh sách link */
+    .item { padding: .7rem .25rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+    .item:last-child { border-bottom: 0; }
+    .item[draggable="true"] { cursor: grab; }
+    .item.dragging { opacity: .4; }
+    .fav { width: 18px; height: 18px; flex: none; margin-top: 3px; border-radius: 4px; }
+    .fav-letter { display: inline-flex; align-items: center; justify-content: center;
+                  color: #fff; font-size: .7rem; font-weight: 700; line-height: 1; }
+    .item .title { text-decoration: none; font-weight: 500; }
+    .item .title:hover { text-decoration: underline; }
+    .item .meta { font-size: .82rem; color: var(--bs-secondary-color); }
+    .item select { max-width: 200px; }
+    .actions { opacity: 0; transition: opacity .15s; flex: none; }
+    .item:hover .actions, .item:focus-within .actions { opacity: 1; }
+    @media (hover: none) { .actions { opacity: 1; } .node .tools { display: flex; } }
+    #listBox.drop { outline: 2px dashed var(--bs-primary); outline-offset: 4px; border-radius: 6px; }
+    /* Phân trang */
+    #pager .pagination { gap: .25rem; }
+    #pager .page-link { border: 0; border-radius: 8px !important; min-width: 2rem; height: 2rem;
+                        padding: 0 .55rem; display: inline-flex; align-items: center; justify-content: center;
+                        font-size: .85rem; background: transparent; color: var(--bs-body-color);
+                        transition: background .15s, color .15s; }
+    #pager .page-link:hover { background: var(--bs-tertiary-bg); }
+    #pager .page-link:focus { box-shadow: 0 0 0 .15rem rgba(var(--bs-primary-rgb), .35); }
+    #pager .page-item.active .page-link { background: var(--bs-primary); color: #fff; font-weight: 600; }
+    #pager .page-item.disabled .page-link { background: transparent; color: var(--bs-secondary-color); opacity: .45; }
+    #pager .page-link .bi { font-size: .75rem; }
+    #pager .info { font-size: .8rem; color: var(--bs-secondary-color); }
+    #crumb { font-size: .85rem; color: var(--bs-secondary-color); }
+    #msg { min-height: 1.3rem; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap mx-auto px-3 py-4">
+    <header class="d-flex align-items-center mb-4">
+      <h1 class="h4 m-0 me-auto d-flex align-items-center gap-2">
+        <img src="favicon.svg" alt="" width="28" height="28">My Links
+      </h1>
+      <button id="themeBtn" class="btn-icon fs-5" title="Đổi theme"><i class="bi"></i></button>
+    </header>
+
+    <div id="main" class="layout d-none">
+      <aside class="sidebar">
+        <div class="d-flex align-items-center mb-1 px-1">
+          <span class="tree-head me-auto">Thư mục</span>
+          <button id="newRootBtn" class="btn-icon" title="Thư mục mới"><i class="bi bi-folder-plus"></i></button>
+        </div>
+        <nav id="tree"></nav>
+      </aside>
+
+      <section class="content">
+        <div class="d-flex gap-2 mb-2">
+          <input id="search" class="form-control" type="search" placeholder="Tìm theo tên, link hoặc thư mục...">
+          <button id="addBtn" class="btn btn-primary text-nowrap" title="Thêm link (phím N)">
+            <i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline ms-1">Thêm link</span>
+          </button>
+        </div>
+        <div id="msg" class="text-secondary mb-2"></div>
+        <div id="crumb" class="mb-2 text-truncate"></div>
+        <div id="listBox">
+          <div id="list"></div>
+          <p id="empty" class="text-secondary text-center py-4 d-none">Chưa có link nào.</p>
+        </div>
+        <nav id="pager" class="d-flex align-items-center justify-content-between gap-2 mt-3 d-none" aria-label="Phân trang"></nav>
+      </section>
+    </div>
+
+    <!-- Modal thêm / sửa link -->
+    <div class="modal fade" id="linkModal" tabindex="-1" aria-labelledby="linkModalTitle" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <form id="linkForm" class="modal-content" autocomplete="off" novalidate>
+          <div class="modal-header border-0 pb-0">
+            <h2 class="modal-title fs-5" id="linkModalTitle">Thêm link</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label small text-secondary" for="url">Link</label>
+            <input id="url" class="form-control mb-1" placeholder="https://..." autocomplete="off">
+            <div id="urlError" class="invalid-feedback d-block small mb-2" style="min-height:1.2em"></div>
+            <label class="form-label small text-secondary" for="title">Tiêu đề</label>
+            <input id="title" class="form-control mb-3" placeholder="Để trống = tên trang web">
+            <label class="form-label small text-secondary" for="folderSel">Thư mục</label>
+            <select id="folderSel" class="form-select"></select>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-link text-secondary text-decoration-none" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-primary px-4" id="saveBtn">Lưu</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <p id="loading" class="text-secondary text-center py-5">Đang tải...</p>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
