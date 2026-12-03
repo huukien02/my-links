@@ -98,9 +98,10 @@ onSnapshot(query(foldersCol, orderBy('name')), (snap) => {
 
 // ---------- Tiện ích thư mục ----------
 const getFolder = (id) => folders.find((f) => f.id === id);
+const orderOf = (f) => (typeof f.order === 'number' ? f.order : Number.MAX_SAFE_INTEGER);
 const childrenOf = (pid) => folders
   .filter((f) => (f.parentId || '') === pid)
-  .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  .sort((a, b) => orderOf(a) - orderOf(b) || a.name.localeCompare(b.name, 'vi'));
 
 // Đường dẫn từ gốc tới thư mục: [cha, ..., chính nó]
 function pathOf(id) {
@@ -139,7 +140,7 @@ function toggleExpand(id) {
 async function createFolder(parentId) {
   const name = prompt(parentId ? `Thư mục con trong "${getFolder(parentId)?.name}":` : 'Tên thư mục mới:')?.trim();
   if (!name) return;
-  const ref = await addDoc(foldersCol, { name, parentId, createdAt: serverTimestamp() });
+  const ref = await addDoc(foldersCol, { name, parentId, order: Date.now(), createdAt: serverTimestamp() });
   if (parentId) expanded.add(parentId);
   setActive(ref.id);
 }
@@ -188,9 +189,35 @@ function canMoveFolder(id, targetId) {
   return true;
 }
 
+// Có đặt được thư mục id vào trong parentId không (không vào chính nó / thư mục con của nó)
+function canPlaceFolder(id, parentId) {
+  if (!getFolder(id)) return false;
+  return !(parentId && (parentId === id || isInside(parentId, id)));
+}
+
+// Đặt thư mục id ngay trước / sau thư mục targetId (cùng cấp với targetId)
+async function reorderFolder(id, targetId, pos) {
+  const target = getFolder(targetId);
+  if (!target || id === targetId) return;
+  const parentId = target.parentId || '';
+  if (!canPlaceFolder(id, parentId)) return;
+
+  const siblings = childrenOf(parentId).filter((f) => f.id !== id);
+  const idx = siblings.findIndex((f) => f.id === targetId) + (pos === 'after' ? 1 : 0);
+  siblings.splice(idx, 0, getFolder(id));
+
+  const batch = writeBatch(db);
+  siblings.forEach((f, i) => {
+    const data = { order: (i + 1) * 10 };
+    if (f.id === id) data.parentId = parentId;
+    if (f.order !== data.order || f.id === id) batch.update(folderRef(f.id), data);
+  });
+  await batch.commit();
+}
+
 async function moveFolder(id, targetId) {
   if (!canMoveFolder(id, targetId)) return;
-  await updateDoc(folderRef(id), { parentId: targetId });
+  await updateDoc(folderRef(id), { parentId: targetId, order: Date.now() });
   if (targetId) { expanded.add(targetId); saveExpanded(); }
   flash('Đã chuyển thư mục.');
 }
@@ -263,6 +290,9 @@ function makeNode(id, name, depth, { iconCls, hasKids = false, count = 0 }) {
   if (hasKids) chev.append(icon(expanded.has(id) ? 'bi-chevron-down' : 'bi-chevron-right'));
   const tools = el('span', 'tools');
   if (id) {
+    if (getFolder(id)?.parentId) {
+      tools.append(iconBtn('up', 'bi-arrow-up-left', 'Chuyển lên một cấp', 'act'));
+    }
     tools.append(
       iconBtn('sub', 'bi-folder-plus', 'Thư mục con', 'act'),
       iconBtn('rename', 'bi-pencil', 'Đổi tên', 'act'),
@@ -305,6 +335,7 @@ $('tree').addEventListener('click', (e) => {
     if (act === 'sub') run(() => createFolder(id));
     if (act === 'rename') run(() => renameFolder(id));
     if (act === 'remove') run(() => removeFolder(id));
+    if (act === 'up') run(() => moveFolder(id, getFolder(getFolder(id).parentId)?.parentId || ''));
     return;
   }
   if (e.target.closest('.chev') && childrenOf(id).length) return toggleExpand(id);
@@ -323,22 +354,38 @@ let hoverId = null;
 
 const isExternalUrl = (e) => !drag && e.dataTransfer.types.includes('text/uri-list');
 
+let dropPos = 'inside'; // 'before' | 'inside' | 'after'
+
 function clearDropMarks() {
-  document.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop'));
+  document.querySelectorAll('.drop, .drop-before, .drop-after')
+    .forEach((x) => x.classList.remove('drop', 'drop-before', 'drop-after'));
   clearTimeout(hoverTimer);
   hoverId = null;
 }
 function endDrag() {
   drag = null;
+  document.body.classList.remove('dragging-folder');
   clearDropMarks();
   document.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging'));
 }
 document.addEventListener('dragend', endDrag);
+// Phòng khi phần tử đang kéo bị vẽ lại nên không nhận được dragend: chuột di chuyển lại = đã kết thúc kéo
+window.addEventListener('mousemove', (e) => { if (drag && e.buttons === 0) endDrag(); });
 
-function canDropOnFolder(targetId) {
-  if (!drag) return true; // link kéo từ trình duyệt vào
-  if (drag.type === 'link') return true;
-  return canMoveFolder(drag.id, targetId);
+function canDropOnFolder(targetId, pos = 'inside') {
+  if (!drag) return pos === 'inside'; // link kéo từ trình duyệt vào
+  if (drag.type === 'link') return pos === 'inside';
+  if (pos === 'inside') return canMoveFolder(drag.id, targetId);
+  const t = getFolder(targetId);
+  return !!t && targetId !== drag.id && canPlaceFolder(drag.id, t.parentId || '');
+}
+
+// Kéo thư mục: 30% trên = đặt trước, 30% dưới = đặt sau, giữa = cho vào trong
+function zoneOf(e, node) {
+  if (drag?.type !== 'folder' || !node.dataset.id) return 'inside';
+  const r = node.getBoundingClientRect();
+  const y = (e.clientY - r.top) / r.height;
+  return y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'inside';
 }
 
 // Bắt đầu kéo link
@@ -359,20 +406,29 @@ $('tree').addEventListener('dragstart', (e) => {
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('application/x-folder', node.dataset.id);
   node.classList.add('dragging');
+  if (getFolder(drag.id)?.parentId) document.body.classList.add('dragging-folder');
 });
 
 $('tree').addEventListener('dragover', (e) => {
   const node = e.target.closest('.node');
   if (!node || !(drag || isExternalUrl(e))) return;
   const id = node.dataset.id;
-  if (!canDropOnFolder(id)) return;
+  let pos = zoneOf(e, node);
+  if (!canDropOnFolder(id, pos)) {
+    // vùng giữa không hợp lệ (vd: đã là thư mục cha) → vẫn cho đặt trước/sau
+    if (pos !== 'inside') return;
+    return clearDropMarks();
+  }
 
   e.preventDefault();
   e.dataTransfer.dropEffect = drag ? 'move' : 'copy';
-  if (!node.classList.contains('drop')) {
+  const cls = pos === 'inside' ? 'drop' : 'drop-' + pos;
+  if (!node.classList.contains(cls)) {
     clearDropMarks();
-    node.classList.add('drop');
+    node.classList.add(cls);
   }
+  dropPos = pos;
+  if (pos !== 'inside') return; // đang đổi thứ tự thì không tự mở thư mục
   // Giữ chuột trên thư mục đang đóng một lúc thì tự mở ra
   if (id && hoverId !== id) {
     hoverId = id;
@@ -391,7 +447,7 @@ $('tree').addEventListener('dragover', (e) => {
 $('tree').addEventListener('dragleave', (e) => {
   const node = e.target.closest('.node');
   if (node && !node.contains(e.relatedTarget)) {
-    node.classList.remove('drop');
+    node.classList.remove('drop', 'drop-before', 'drop-after');
     if (hoverId === node.dataset.id) { clearTimeout(hoverTimer); hoverId = null; }
   }
 });
@@ -402,10 +458,12 @@ $('tree').addEventListener('drop', (e) => {
   e.preventDefault();
   const target = node.dataset.id;
   const d = drag;
+  const pos = dropPos;
   const url = !d && readDroppedUrl(e);
   endDrag();
 
   if (d?.type === 'link') run(() => moveLink(d.id, target));
+  else if (d?.type === 'folder' && pos !== 'inside') run(() => reorderFolder(d.id, target, pos));
   else if (d?.type === 'folder') run(() => moveFolder(d.id, target));
   else if (url) run(() => addLink(url, '', target));
 });
@@ -426,6 +484,23 @@ $('listPanel').addEventListener('drop', (e) => {
   const url = readDroppedUrl(e);
   endDrag();
   if (url) run(() => addLink(url, '', activeFolder));
+});
+
+// Thả thư mục vào vùng này (hoặc vào "Tất cả") để đưa ra ngoài cùng
+$('rootDrop').addEventListener('dragover', (e) => {
+  if (drag?.type !== 'folder' || !canMoveFolder(drag.id, '')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  $('rootDrop').classList.add('drop');
+});
+$('rootDrop').addEventListener('dragleave', (e) => {
+  if (!$('rootDrop').contains(e.relatedTarget)) $('rootDrop').classList.remove('drop');
+});
+$('rootDrop').addEventListener('drop', (e) => {
+  e.preventDefault();
+  const d = drag;
+  endDrag();
+  if (d?.type === 'folder') run(() => moveFolder(d.id, ''));
 });
 
 function readDroppedUrl(e) {

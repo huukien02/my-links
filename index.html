@@ -68,6 +68,11 @@
                            border-radius: 3px; background: var(--bs-primary); }
     .node.drop { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
     .node.dragging { opacity: .4; }
+    .node.drop-before::after, .node.drop-after::after {
+      content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px;
+      background: var(--bs-primary); pointer-events: none; }
+    .node.drop-before::after { top: -1px; }
+    .node.drop-after::after { bottom: -1px; }
     .node .chev { width: 14px; flex: none; font-size: .65rem; text-align: center; color: var(--muted); }
     .node > .bi { color: var(--muted); }
     .node.active > .bi { color: var(--bs-primary); }
@@ -81,6 +86,10 @@
     .node:hover .count { display: none; }
     @media (hover: none) { .node.active .tools { display: flex; } .node.active .count { display: none; } }
 
+    .root-drop { display: none; margin-top: .5rem; padding: .7rem; border: 1.5px dashed var(--line);
+                 border-radius: 8px; text-align: center; font-size: .8rem; color: var(--muted); }
+    .dragging-folder .root-drop { display: block; }
+    .root-drop.drop { border-color: var(--bs-primary); color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
     /* ===== Thanh công cụ ===== */
     .search-box { position: relative; flex: 1; }
     .search-box > .bi { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
@@ -187,6 +196,7 @@
           <button id="newRootBtn" class="btn-icon" title="Thư mục mới"><i class="bi bi-folder-plus"></i></button>
         </div>
         <nav id="tree"></nav>
+        <div id="rootDrop" class="root-drop"><i class="bi bi-box-arrow-up-left me-1"></i>Thả vào đây để đưa ra ngoài cùng</div>
       </aside>
 
       <section class="content">
