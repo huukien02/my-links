@@ -14,87 +14,175 @@
       document.documentElement.setAttribute('data-bs-theme', t);
     })();
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap&subset=vietnamese" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <style>
-    body { font-size: 15.5px; }
-    .wrap { max-width: 1040px; }
+    /* ===== Màu nền theo theme ===== */
+    [data-bs-theme="light"] {
+      --app-bg: #f4f5f7; --surface: #ffffff; --line: #e6e8ec; --hover: #f2f4f7;
+      --muted: #6b7280; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+    }
+    [data-bs-theme="dark"] {
+      --app-bg: #0f1115; --surface: #171a20; --line: #262a32; --hover: #1f232a;
+      --muted: #8b93a1; --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --bs-body-bg: #0f1115;
+    }
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           font-size: 14.5px; background: var(--app-bg); -webkit-font-smoothing: antialiased; }
     .min-w-0 { min-width: 0; }
-    .btn-icon { border: 0; background: none; color: var(--bs-secondary-color); padding: .15rem .4rem; }
-    .btn-icon:hover { color: var(--bs-body-color); }
+    .text-muted2 { color: var(--muted) !important; }
+    .btn-icon { border: 0; background: none; color: var(--muted); width: 30px; height: 30px;
+                border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+                transition: background .12s, color .12s; }
+    .btn-icon:hover { background: var(--hover); color: var(--bs-body-color); }
+    .btn-icon.danger:hover { color: var(--bs-danger); background: var(--bs-danger-bg-subtle); }
+    .surface { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 
-    /* Bố cục 2 cột: cây thư mục | danh sách */
-    .layout { display: flex; gap: 1.5rem; align-items: flex-start; }
-    .sidebar { width: 250px; flex: none; position: sticky; top: 1rem;
-               max-height: calc(100vh - 2rem); overflow: auto; }
+    /* ===== Thanh trên cùng ===== */
+    .topbar { position: sticky; top: 0; z-index: 1020; background: var(--surface);
+              border-bottom: 1px solid var(--line); }
+    .topbar .inner { height: 58px; }
+    .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; }
+    .container-app { max-width: 1200px; }
+
+    /* ===== Bố cục 2 cột ===== */
+    .layout { display: flex; gap: 1.25rem; align-items: flex-start; }
+    .sidebar { width: 260px; flex: none; position: sticky; top: calc(58px + 1.25rem);
+               max-height: calc(100vh - 58px - 2.5rem); overflow: auto; padding: .6rem; }
     .content { flex: 1; min-width: 0; }
     @media (max-width: 767px) {
-      .layout { flex-direction: column; gap: 1rem; }
-      .sidebar { width: 100%; position: static; max-height: 38vh;
-                 border-bottom: 1px solid var(--bs-border-color-translucent); padding-bottom: .5rem; }
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; position: static; max-height: 40vh; }
     }
 
-    /* Cây thư mục kiểu VS Code */
-    .tree-head { font-size: .72rem; font-weight: 600; letter-spacing: .06em;
-                 color: var(--bs-secondary-color); text-transform: uppercase; }
-    .node { display: flex; align-items: center; gap: .3rem; padding: .22rem .4rem;
-            border-radius: 5px; cursor: pointer; user-select: none; font-size: .9rem; }
-    .node:hover { background: var(--bs-tertiary-bg); }
-    .node.active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+    /* ===== Cây thư mục ===== */
+    .tree-head { font-size: .7rem; font-weight: 600; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+    .node { display: flex; align-items: center; gap: .4rem; height: 34px; padding-right: .35rem;
+            border-radius: 8px; cursor: pointer; user-select: none; font-size: .9rem; position: relative; }
+    .node:hover { background: var(--hover); }
+    .node.active { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 500; }
+    .node.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+                           border-radius: 3px; background: var(--bs-primary); }
     .node.drop { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
     .node.dragging { opacity: .4; }
-    .node .chev { width: 14px; flex: none; font-size: .7rem; text-align: center; }
+    .node .chev { width: 14px; flex: none; font-size: .65rem; text-align: center; color: var(--muted); }
+    .node > .bi { color: var(--muted); }
+    .node.active > .bi { color: var(--bs-primary); }
     .node .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .node .count { font-size: .75rem; opacity: .5; }
+    .node .count { font-size: .72rem; color: var(--muted); background: var(--hover);
+                   border-radius: 999px; padding: 0 .45rem; line-height: 1.3rem; }
+    .node .count:empty { display: none; }
     .node .tools { display: none; }
-    .node .tools .btn-icon { padding: 0 .2rem; font-size: .8rem; }
-    .node:hover .tools, .node.active .tools { display: flex; }
-    .node:hover .count, .node.active .count { display: none; }
+    .node .tools .btn-icon { width: 24px; height: 24px; font-size: .78rem; }
+    .node:hover .tools { display: flex; }
+    .node:hover .count { display: none; }
+    @media (hover: none) { .node.active .tools { display: flex; } .node.active .count { display: none; } }
 
-    /* Danh sách link */
-    .item { padding: .7rem .25rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+    /* ===== Thanh công cụ ===== */
+    .search-box { position: relative; flex: 1; }
+    .search-box > .bi { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .search-box input { padding-left: 2.4rem; padding-right: 2.4rem; height: 40px; border-radius: 10px;
+                        background: var(--surface); border-color: var(--line); }
+    .search-box kbd { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%);
+                      background: var(--hover); color: var(--muted); border: 1px solid var(--line);
+                      font-size: .7rem; padding: .05rem .4rem; }
+    .btn-add { height: 40px; border-radius: 10px; font-weight: 500; padding: 0 1rem; }
+
+    /* ===== Bảng danh sách ===== */
+    .panel-head { display: flex; align-items: center; gap: .5rem; padding: .8rem 1rem;
+                  border-bottom: 1px solid var(--line); }
+    .crumb { display: flex; align-items: center; gap: .15rem; min-width: 0; font-weight: 600; }
+    .crumb button { border: 0; background: none; color: var(--muted); padding: .1rem .3rem; border-radius: 6px;
+                    font-weight: 500; white-space: nowrap; }
+    .crumb button:hover { background: var(--hover); color: var(--bs-body-color); }
+    .crumb .current { color: var(--bs-body-color); padding: .1rem .3rem; white-space: nowrap;
+                      overflow: hidden; text-overflow: ellipsis; }
+    .crumb .sep { color: var(--muted); font-size: .7rem; }
+    .badge-count { font-size: .72rem; font-weight: 500; color: var(--muted); background: var(--hover);
+                   border-radius: 999px; padding: .15rem .55rem; white-space: nowrap; }
+
+    .item { display: flex; align-items: center; gap: .85rem; padding: .7rem 1rem;
+            border-bottom: 1px solid var(--line); transition: background .1s; }
     .item:last-child { border-bottom: 0; }
+    .item:hover { background: var(--hover); }
     .item[draggable="true"] { cursor: grab; }
     .item.dragging { opacity: .4; }
-    .fav { width: 18px; height: 18px; flex: none; margin-top: 3px; border-radius: 4px; }
-    .fav-letter { display: inline-flex; align-items: center; justify-content: center;
-                  color: #fff; font-size: .7rem; font-weight: 700; line-height: 1; }
-    .item .title { text-decoration: none; font-weight: 500; }
-    .item .title:hover { text-decoration: underline; }
-    .item .meta { font-size: .82rem; color: var(--bs-secondary-color); }
+    .fav-tile { width: 36px; height: 36px; flex: none; border-radius: 9px; border: 1px solid var(--line);
+                background: var(--surface); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .fav { width: 20px; height: 20px; border-radius: 4px; }
+    .fav-letter { width: 100%; height: 100%; border-radius: 0; display: flex; align-items: center;
+                  justify-content: center; color: #fff; font-size: .85rem; font-weight: 700; }
+    .item .title { color: var(--bs-body-color); text-decoration: none; font-weight: 600; }
+    .item .title:hover { color: var(--bs-primary); }
+    .item .meta { font-size: .8rem; color: var(--muted); display: flex; gap: .4rem; align-items: center; min-width: 0; }
+    .item .meta .folder-tag { display: inline-flex; align-items: center; gap: .25rem; background: var(--hover);
+                              border: 1px solid var(--line); border-radius: 6px; padding: 0 .35rem;
+                              font-size: .72rem; white-space: nowrap; }
+    .item:hover .meta .folder-tag { background: var(--surface); }
+    .item .date { font-size: .78rem; color: var(--muted); white-space: nowrap; flex: none; }
+    .item .actions { display: none; flex: none; gap: .1rem; }
+    .item:hover .date, .item:focus-within .date { display: none; }
+    .item:hover .actions, .item:focus-within .actions { display: flex; }
     .item select { max-width: 200px; }
-    .actions { opacity: 0; transition: opacity .15s; flex: none; }
-    .item:hover .actions, .item:focus-within .actions { opacity: 1; }
-    @media (hover: none) { .actions { opacity: 1; } .node .tools { display: flex; } }
-    #listBox.drop { outline: 2px dashed var(--bs-primary); outline-offset: 4px; border-radius: 6px; }
-    /* Phân trang */
+    @media (hover: none) { .item .actions { display: flex; } .item .date { display: none; } }
+    @media (max-width: 575px) { .item .date { display: none; } }
+
+    .empty { padding: 3.5rem 1rem; text-align: center; color: var(--muted); }
+    .empty .bi { font-size: 2.2rem; display: block; margin-bottom: .5rem; opacity: .6; }
+    #listPanel.drop { outline: 2px dashed var(--bs-primary); outline-offset: 3px; }
+
+    /* ===== Phân trang ===== */
+    #pager { padding: .6rem 1rem; border-top: 1px solid var(--line); }
     #pager .pagination { gap: .25rem; }
     #pager .page-link { border: 0; border-radius: 8px !important; min-width: 2rem; height: 2rem;
                         padding: 0 .55rem; display: inline-flex; align-items: center; justify-content: center;
-                        font-size: .85rem; background: transparent; color: var(--bs-body-color);
-                        transition: background .15s, color .15s; }
-    #pager .page-link:hover { background: var(--bs-tertiary-bg); }
+                        font-size: .82rem; background: transparent; color: var(--bs-body-color); }
+    #pager .page-link:hover { background: var(--hover); }
     #pager .page-link:focus { box-shadow: 0 0 0 .15rem rgba(var(--bs-primary-rgb), .35); }
     #pager .page-item.active .page-link { background: var(--bs-primary); color: #fff; font-weight: 600; }
-    #pager .page-item.disabled .page-link { background: transparent; color: var(--bs-secondary-color); opacity: .45; }
-    #pager .page-link .bi { font-size: .75rem; }
-    #pager .info { font-size: .8rem; color: var(--bs-secondary-color); }
-    #crumb { font-size: .85rem; color: var(--bs-secondary-color); }
-    #msg { min-height: 1.3rem; font-size: .85rem; }
+    #pager .page-item.disabled .page-link { background: transparent; color: var(--muted); opacity: .45; }
+    #pager .page-link .bi { font-size: .72rem; }
+    #pager .info { font-size: .8rem; color: var(--muted); }
+
+    /* ===== Modal ===== */
+    .modal-content { background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+                     box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+    .modal .form-label { font-size: .8rem; font-weight: 500; color: var(--muted); margin-bottom: .3rem; }
+    .confirm-icon { width: 3rem; height: 3rem; border-radius: 50%; display: flex; align-items: center;
+                    justify-content: center; font-size: 1.3rem;
+                    background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+    .confirm-code { font: 700 1.6rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+                    letter-spacing: .5em; padding-left: .5em; color: var(--bs-danger-text-emphasis);
+                    user-select: none; -webkit-user-select: none; pointer-events: none; }
+    .confirm-input { max-width: 7.5rem; font: 600 1.2rem ui-monospace, Consolas, monospace; letter-spacing: .4em; }
+
+    /* ===== Toast thông báo ===== */
+    #toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); z-index: 2000;
+             background: #111827; color: #fff; border-radius: 10px; padding: .6rem 1rem; font-size: .88rem;
+             box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; align-items: center; gap: .5rem;
+             opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 2rem); }
+    [data-bs-theme="dark"] #toast { background: #f3f4f6; color: #111827; }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #toast .bi-check-circle-fill { color: #22c55e; }
+    #toast .bi-exclamation-circle-fill { color: #ef4444; }
   </style>
 </head>
 <body>
-  <div class="wrap mx-auto px-3 py-4">
-    <header class="d-flex align-items-center mb-4">
-      <h1 class="h4 m-0 me-auto d-flex align-items-center gap-2">
-        <img src="favicon.svg" alt="" width="28" height="28">My Links
-      </h1>
-      <button id="themeBtn" class="btn-icon fs-5" title="Đổi theme"><i class="bi"></i></button>
-    </header>
+  <header class="topbar">
+    <div class="container-app inner mx-auto px-3 d-flex align-items-center gap-2">
+      <img src="favicon.svg" alt="" width="28" height="28">
+      <span class="brand me-auto">My Links</span>
+      <button id="themeBtn" class="btn-icon fs-6" title="Đổi theme"><i class="bi"></i></button>
+    </div>
+  </header>
 
+  <main class="container-app mx-auto px-3 py-4">
     <div id="main" class="layout d-none">
-      <aside class="sidebar">
-        <div class="d-flex align-items-center mb-1 px-1">
+      <aside class="sidebar surface">
+        <div class="d-flex align-items-center mb-1 ps-2">
           <span class="tree-head me-auto">Thư mục</span>
           <button id="newRootBtn" class="btn-icon" title="Thư mục mới"><i class="bi bi-folder-plus"></i></button>
         </div>
@@ -102,49 +190,83 @@
       </aside>
 
       <section class="content">
-        <div class="d-flex gap-2 mb-2">
-          <input id="search" class="form-control" type="search" placeholder="Tìm theo tên, link hoặc thư mục...">
-          <button id="addBtn" class="btn btn-primary text-nowrap" title="Thêm link (phím N)">
+        <div class="d-flex gap-2 mb-3">
+          <div class="search-box">
+            <i class="bi bi-search"></i>
+            <input id="search" class="form-control" type="search" placeholder="Tìm theo tên, link hoặc thư mục...">
+            <kbd class="d-none d-md-inline">/</kbd>
+          </div>
+          <button id="addBtn" class="btn btn-primary btn-add text-nowrap" title="Thêm link (phím N)">
             <i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline ms-1">Thêm link</span>
           </button>
         </div>
-        <div id="msg" class="text-secondary mb-2"></div>
-        <div id="crumb" class="mb-2 text-truncate"></div>
-        <div id="listBox">
+
+        <div id="listPanel" class="surface overflow-hidden">
+          <div class="panel-head">
+            <div id="crumb" class="crumb me-auto"></div>
+            <span id="countBadge" class="badge-count"></span>
+          </div>
           <div id="list"></div>
-          <p id="empty" class="text-secondary text-center py-4 d-none">Chưa có link nào.</p>
+          <div id="empty" class="empty d-none"><i class="bi bi-link-45deg"></i><span></span></div>
+          <nav id="pager" class="d-flex align-items-center justify-content-between gap-2 d-none" aria-label="Phân trang"></nav>
         </div>
-        <nav id="pager" class="d-flex align-items-center justify-content-between gap-2 mt-3 d-none" aria-label="Phân trang"></nav>
       </section>
     </div>
 
-    <!-- Modal thêm / sửa link -->
-    <div class="modal fade" id="linkModal" tabindex="-1" aria-labelledby="linkModalTitle" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <form id="linkForm" class="modal-content" autocomplete="off" novalidate>
-          <div class="modal-header border-0 pb-0">
-            <h2 class="modal-title fs-5" id="linkModalTitle">Thêm link</h2>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
-          </div>
-          <div class="modal-body">
-            <label class="form-label small text-secondary" for="url">Link</label>
-            <input id="url" class="form-control mb-1" placeholder="https://..." autocomplete="off">
-            <div id="urlError" class="invalid-feedback d-block small mb-2" style="min-height:1.2em"></div>
-            <label class="form-label small text-secondary" for="title">Tiêu đề</label>
-            <input id="title" class="form-control mb-3" placeholder="Để trống = tên trang web">
-            <label class="form-label small text-secondary" for="folderSel">Thư mục</label>
-            <select id="folderSel" class="form-select"></select>
-          </div>
-          <div class="modal-footer border-0 pt-0">
-            <button type="button" class="btn btn-link text-secondary text-decoration-none" data-bs-dismiss="modal">Hủy</button>
-            <button type="submit" class="btn btn-primary px-4" id="saveBtn">Lưu</button>
-          </div>
-        </form>
+    <p id="loading" class="text-muted2 text-center py-5">
+      <span class="spinner-border spinner-border-sm me-2"></span>Đang tải...
+    </p>
+  </main>
+
+  <!-- Modal thêm / sửa link -->
+  <div class="modal fade" id="linkModal" tabindex="-1" aria-labelledby="linkModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="linkForm" class="modal-content" autocomplete="off" novalidate>
+        <div class="modal-header border-0 pb-0">
+          <h2 class="modal-title fs-5 fw-semibold" id="linkModalTitle">Thêm link</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label" for="url">Link</label>
+          <input id="url" class="form-control mb-1" placeholder="https://..." autocomplete="off">
+          <div id="urlError" class="invalid-feedback d-block small mb-2" style="min-height:1.2em"></div>
+          <label class="form-label" for="title">Tiêu đề</label>
+          <input id="title" class="form-control mb-3" placeholder="Để trống = tên trang web">
+          <label class="form-label" for="folderSel">Thư mục</label>
+          <select id="folderSel" class="form-select"></select>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-link text-muted2 text-decoration-none" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4" id="saveBtn">Lưu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal xác nhận xóa -->
+  <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content">
+        <div class="modal-body text-center pt-4 pb-3">
+          <div class="confirm-icon mx-auto mb-3"><i class="bi bi-trash3"></i></div>
+          <h2 class="fs-5 fw-semibold mb-2" id="confirmTitle">Xóa?</h2>
+          <div id="confirmName" class="fw-semibold text-break mb-1"></div>
+          <div id="confirmNote" class="small text-muted2 text-break mb-3"></div>
+          <div class="small text-muted2 mb-1">Nhập mã bên dưới để xác nhận</div>
+          <div id="confirmCode" class="confirm-code mb-2" aria-live="polite"></div>
+          <input id="confirmInput" class="form-control text-center confirm-input mx-auto"
+                 inputmode="numeric" maxlength="3" autocomplete="off" placeholder="___"
+                 aria-label="Nhập mã xác nhận">
+        </div>
+        <div class="modal-footer border-0 pt-0 justify-content-center gap-2">
+          <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-danger px-4" id="confirmOk">Xóa</button>
+        </div>
       </div>
     </div>
-
-    <p id="loading" class="text-secondary text-center py-5">Đang tải...</p>
   </div>
+
+  <div id="toast" role="status" aria-live="polite"><i class="bi"></i><span></span></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script type="module" src="app.js"></script>

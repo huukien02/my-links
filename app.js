@@ -50,13 +50,14 @@ $('themeBtn').addEventListener('click', () => {
 paintThemeIcon();
 
 // ---------- Thông báo ----------
-let msgTimer;
+let toastTimer;
 function flash(text, isError = false) {
-  const m = $('msg');
-  m.textContent = text;
-  m.className = 'mb-2 ' + (isError ? 'text-danger' : 'text-secondary');
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(() => (m.textContent = ''), 2500);
+  const t = $('toast');
+  t.firstElementChild.className = 'bi ' + (isError ? 'bi-exclamation-circle-fill' : 'bi-check-circle-fill');
+  t.lastElementChild.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), isError ? 3500 : 2200);
 }
 
 // ---------- Firebase ----------
@@ -157,9 +158,9 @@ async function removeFolder(id) {
   const parent = f.parentId || '';
   const where = parent ? `"${getFolder(parent)?.name}"` : 'ngoài cùng';
   const note = subFolders.length || subLinks.length
-    ? `\n${subFolders.length} thư mục con và ${subLinks.length} link bên trong sẽ được chuyển lên ${where} (không bị xóa).`
-    : '';
-  if (!confirm(`Xóa thư mục "${f.name}"?${note}`)) return;
+    ? `${subFolders.length} thư mục con và ${subLinks.length} link bên trong sẽ được chuyển lên ${where} (không bị xóa).`
+    : 'Thư mục đang trống.';
+  if (!(await askConfirm({ title: 'Xóa thư mục?', name: f.name, note }))) return;
 
   const batch = writeBatch(db);
   subFolders.forEach((x) => batch.update(folderRef(x.id), { parentId: parent }));
@@ -194,6 +195,59 @@ async function moveFolder(id, targetId) {
   flash('Đã chuyển thư mục.');
 }
 
+// ---------- Modal xác nhận xóa (phải gõ đúng mã 3 số) ----------
+let confirmModal = null;
+let confirmResolve = null;
+let confirmCode = '';
+
+function askConfirm({ title, name, note = '', okText = 'Xóa' }) {
+  confirmModal ??= new bootstrap.Modal($('confirmModal'));
+  confirmCode = String(Math.floor(100 + Math.random() * 900));
+  $('confirmTitle').textContent = title;
+  $('confirmName').textContent = name;
+  $('confirmNote').textContent = note;
+  $('confirmOk').textContent = okText;
+  $('confirmCode').textContent = confirmCode;
+  $('confirmInput').value = '';
+  $('confirmInput').classList.remove('is-valid', 'is-invalid');
+  $('confirmOk').disabled = true;
+  confirmResolve?.(false);
+  confirmModal.show();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+
+function settleConfirm(value) {
+  confirmResolve?.(value);
+  confirmResolve = null;
+}
+
+function confirmOk() {
+  if ($('confirmInput').value !== confirmCode) return;
+  settleConfirm(true);
+  confirmModal.hide();
+}
+
+$('confirmInput').addEventListener('input', () => {
+  const inp = $('confirmInput');
+  inp.value = inp.value.replace(/\D/g, '').slice(0, 3); // chỉ cho số
+  const ok = inp.value === confirmCode;
+  $('confirmOk').disabled = !ok;
+  inp.classList.toggle('is-valid', ok);
+  inp.classList.toggle('is-invalid', inp.value.length === 3 && !ok);
+});
+$('confirmInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); confirmOk(); }
+});
+// Không cho dán / kéo thả vào ô nhập, không cho copy mã
+['paste', 'drop'].forEach((ev) =>
+  $('confirmInput').addEventListener(ev, (e) => e.preventDefault()));
+['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach((ev) =>
+  $('confirmCode').addEventListener(ev, (e) => e.preventDefault()));
+
+$('confirmOk').addEventListener('click', confirmOk);
+$('confirmModal').addEventListener('hidden.bs.modal', () => settleConfirm(false));
+$('confirmModal').addEventListener('shown.bs.modal', () => $('confirmInput').focus());
+
 const run = (fn) => fn().catch((err) => flash('Lỗi: ' + err.message, true));
 
 $('newRootBtn').addEventListener('click', () => run(() => createFolder('')));
@@ -202,7 +256,7 @@ $('newRootBtn').addEventListener('click', () => run(() => createFolder('')));
 function makeNode(id, name, depth, { iconCls, hasKids = false, count = 0 }) {
   const n = el('div', 'node' + (activeFolder === id ? ' active' : ''));
   n.dataset.id = id;
-  n.style.paddingLeft = (6 + depth * 14) + 'px';
+  n.style.paddingLeft = (8 + depth * 16) + 'px';
   if (id) n.draggable = true;
 
   const chev = el('span', 'chev');
@@ -357,16 +411,16 @@ $('tree').addEventListener('drop', (e) => {
 });
 
 // Thả link từ trình duyệt vào vùng danh sách → lưu vào thư mục đang chọn
-$('listBox').addEventListener('dragover', (e) => {
+$('listPanel').addEventListener('dragover', (e) => {
   if (!isExternalUrl(e)) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
-  $('listBox').classList.add('drop');
+  $('listPanel').classList.add('drop');
 });
-$('listBox').addEventListener('dragleave', (e) => {
-  if (!$('listBox').contains(e.relatedTarget)) $('listBox').classList.remove('drop');
+$('listPanel').addEventListener('dragleave', (e) => {
+  if (!$('listPanel').contains(e.relatedTarget)) $('listPanel').classList.remove('drop');
 });
-$('listBox').addEventListener('drop', (e) => {
+$('listPanel').addEventListener('drop', (e) => {
   if (drag) return;
   e.preventDefault();
   const url = readDroppedUrl(e);
@@ -478,6 +532,18 @@ const isTyping = () => {
   return a && (a.matches('input, textarea, select, [contenteditable]') || document.body.classList.contains('modal-open'));
 };
 document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !isTyping()) {
+    e.preventDefault();
+    $('search').focus();
+    return;
+  }
+  if (e.key === 'Escape' && document.activeElement === $('search')) {
+    $('search').value = '';
+    $('search').blur();
+    page = 1;
+    renderList();
+    return;
+  }
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping()) {
     e.preventDefault();
     openLinkModal();
@@ -504,8 +570,8 @@ function render() {
 function fmtDate(ts) {
   if (!ts || !ts.toDate) return '';
   const d = ts.toDate();
-  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') +
-    (d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '');
+  return String(d.getDate()).padStart(2, '0') + '/' +
+    String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
 }
 
 // ---------- Icon cho từng link ----------
@@ -539,7 +605,15 @@ function letterIcon(host, title) {
 }
 
 function faviconEl(host, title) {
-  if (!host) return letterIcon(host, title);
+  const tile = el('span', 'fav-tile');
+  tile.append(faviconInner(host, title));
+  return tile;
+}
+
+const isIp = (h) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(':');
+
+function faviconInner(host, title) {
+  if (!host || isIp(host)) return letterIcon(host, title);
   const cached = iconCache.get(host);
   if (cached === null) return letterIcon(host, title);
 
@@ -612,7 +686,32 @@ $('pager').addEventListener('click', (e) => {
   if (!b) return;
   page = Number(b.dataset.page);
   renderList();
-  $('search').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('listPanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+
+// Đường dẫn thư mục ở đầu bảng, bấm được để quay lên thư mục cha
+function renderCrumb(q, count) {
+  const c = $('crumb');
+  c.replaceChildren();
+  const path = pathOf(activeFolder);
+  const segs = [{ id: '', name: 'Tất cả' }, ...path];
+  segs.forEach((f, i) => {
+    if (i > 0) c.append(icon('bi-chevron-right sep'));
+    if (i === segs.length - 1) {
+      c.append(el('span', 'current', f.name));
+    } else {
+      const b = el('button', null, f.name);
+      b.type = 'button';
+      b.dataset.id = f.id;
+      c.append(b);
+    }
+  });
+  $('countBadge').textContent = q ? `${count} kết quả` : `${count} link`;
+}
+
+$('crumb').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (b) setActive(b.dataset.id);
 });
 
 function renderList() {
@@ -625,7 +724,7 @@ function renderList() {
         .join(' ').toLowerCase().includes(q));
   }
 
-  $('crumb').textContent = activeFolder ? '📁 ' + pathName(activeFolder) : '';
+  renderCrumb(q, shown.length);
 
   // Phân trang
   const total = shown.length;
@@ -641,7 +740,7 @@ function renderList() {
     let host = '';
     try { host = new URL(l.url).hostname; } catch {}
 
-    const row = el('div', 'item d-flex align-items-start gap-2');
+    const row = el('div', 'item');
     row.dataset.id = l.id;
     row.draggable = true;
 
@@ -654,21 +753,31 @@ function renderList() {
     a.rel = 'noopener noreferrer';
     a.draggable = false; // kéo cả dòng, không kéo riêng thẻ <a>
 
-    const metaParts = [host, fmtDate(l.createdAt)];
+    const meta = el('div', 'meta');
+    // Hiện thư mục khi xem "Tất cả"
     if (!activeFolder && l.folderId && getFolder(l.folderId)) {
-      metaParts.unshift('📁 ' + pathName(l.folderId));
+      const tag = el('span', 'folder-tag');
+      tag.append(icon('bi-folder2'), el('span', null, getFolder(l.folderId).name));
+      tag.title = pathName(l.folderId);
+      meta.append(tag);
     }
-    body.append(a, el('div', 'meta text-truncate', metaParts.filter(Boolean).join(' · ')));
+    meta.append(el('span', 'text-truncate', host));
+    body.append(a, meta);
+
+    const date = el('span', 'date', fmtDate(l.createdAt));
 
     const actions = el('div', 'actions');
+    const del = iconBtn('delete', 'bi-trash3', 'Xóa');
+    del.classList.add('danger');
     actions.append(
+      iconBtn('open', 'bi-box-arrow-up-right', 'Mở trong tab mới'),
       iconBtn('copy', 'bi-copy', 'Copy link'),
       iconBtn('move', 'bi-folder-symlink', 'Chuyển thư mục'),
       iconBtn('edit', 'bi-pencil', 'Sửa'),
-      iconBtn('delete', 'bi-trash', 'Xóa')
+      del
     );
 
-    row.append(img, body, actions);
+    row.append(img, body, date, actions);
     list.append(row);
   }
 
@@ -677,7 +786,10 @@ function renderList() {
   list.style.minHeight = pages > 1 && first ? first.offsetHeight * PAGE_SIZE + 'px' : '';
 
   $('empty').classList.toggle('d-none', shown.length > 0);
-  $('empty').textContent = q ? 'Không tìm thấy.' : 'Chưa có link nào. Bấm "Thêm link", dán link (Ctrl+V) hoặc kéo link vào đây.';
+  $('empty').firstElementChild.className = 'bi ' + (q ? 'bi-search' : 'bi-link-45deg');
+  $('empty').lastElementChild.textContent = q
+    ? `Không tìm thấy link nào khớp "${$('search').value.trim()}".`
+    : 'Chưa có link nào. Bấm "Thêm link", dán link (Ctrl+V) hoặc kéo link vào đây.';
 }
 
 // Ô chọn thư mục tại chỗ (dùng được trên điện thoại, nơi không kéo thả được)
@@ -685,6 +797,7 @@ function showMoveSelect(row, link) {
   const sel = el('select', 'form-select form-select-sm');
   fillFolderSelect(sel, link.folderId);
 
+  row.querySelector('.date')?.remove();
   row.querySelector('.actions').replaceWith(sel);
   row.draggable = false;
   sel.focus();
@@ -707,6 +820,9 @@ $('list').addEventListener('click', (e) => {
 
   run(async () => {
     switch (btn.dataset.action) {
+      case 'open':
+        window.open(link.url, '_blank', 'noopener');
+        break;
       case 'copy':
         await navigator.clipboard.writeText(link.url);
         flash('Đã copy.');
@@ -719,7 +835,7 @@ $('list').addEventListener('click', (e) => {
         openLinkModal(link);
         break;
       case 'delete':
-        if (!confirm('Xóa link này?\n' + link.title)) return;
+        if (!(await askConfirm({ title: 'Xóa link?', name: link.title, note: link.url }))) return;
         await deleteDoc(linkRef(link.id));
         flash('Đã xóa.');
         break;
